@@ -1,0 +1,60 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: video-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  media-api:
+    build: .
+    container_name: video-media-api
+    command: ["node", "src/api/server.js"]
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      HOST: 0.0.0.0
+      DATA_DIR: /app/data
+      STORAGE_DIR: /app/data/storage
+      DB_PATH: /app/data/media.db
+      QUEUE_DRIVER: rabbitmq
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      RABBITMQ_QUEUE: video.jobs
+      RABBITMQ_DLQ: video.jobs.dlq
+    volumes:
+      - media_data:/app/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  media-worker:
+    build: .
+    container_name: video-media-worker
+    command: ["node", "src/worker/worker.js"]
+    environment:
+      DATA_DIR: /app/data
+      STORAGE_DIR: /app/data/storage
+      DB_PATH: /app/data/media.db
+      QUEUE_DRIVER: rabbitmq
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      RABBITMQ_QUEUE: video.jobs
+      RABBITMQ_DLQ: video.jobs.dlq
+      WORKER_CONCURRENCY: 2
+      WORKER_STEP_DELAY_MS: 450
+    volumes:
+      - media_data:/app/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  media_data:

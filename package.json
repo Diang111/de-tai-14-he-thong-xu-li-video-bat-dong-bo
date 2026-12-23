@@ -1,0 +1,18 @@
+{
+  "name": "async-video-system",
+  "version": "1.0.0",
+  "description": "Đề tài 14 - Hệ thống xử lý video bất đồng bộ (Media API, RabbitMQ, Media Worker, File Storage, Database)",
+  "type": "module",
+  "scripts": {
+    "start:api": "node src/api/server.js",
+    "start:worker": "node src/worker/worker.js",
+    "start:dev": "node src/dev.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "amqplib": "^0.10.5",
+    "express": "^5.1.0",
+    "ffmpeg-static": "^5.3.0",
+    "multer": "^2.0.0"
+  }
+}
