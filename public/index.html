@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hệ thống xử lý video bất đồng bộ</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <span class="eyebrow">Đề tài 14 • Kiến trúc bất đồng bộ</span>
+        <h1>Media Processing Pipeline</h1>
+        <p class="subtitle">Client → Media API → RabbitMQ → Media Worker → File Storage &amp; Database</p>
+      </div>
+      <div class="topbar-actions">
+        <div class="health-pill" id="healthPill">
+          <span class="dot"></span>
+          <span id="healthText">Đang kết nối...</span>
+        </div>
+        <div id="authControls" class="auth-controls">
+          <button type="button" class="btn btn-ghost btn-sm" id="openAuthBtn">Đăng nhập</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div id="authModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="modal-backdrop" id="authBackdrop"></div>
+    <div class="auth-modal-card">
+      <button type="button" class="modal-close" id="closeAuthBtn" aria-label="Đóng">&times;</button>
+      <h2 id="authTitle">Tài khoản</h2>
+      <div class="tab-group auth-tabs">
+        <button type="button" class="tab-btn active" data-auth-mode="login">Đăng nhập</button>
+        <button type="button" class="tab-btn" data-auth-mode="register">Đăng ký</button>
+      </div>
+      <form id="authForm" class="form-stack">
+        <label class="field" id="authDisplayNameField">
+          <span>Tên hiển thị</span>
+          <input type="text" id="authDisplayName" maxlength="64" />
+        </label>
+        <label class="field" id="authUsernameField">
+          <span>Tên đăng nhập</span>
+          <input type="text" id="authUsername" minlength="3" maxlength="32" />
+        </label>
+        <label class="field" id="authEmailField">
+          <span>Email</span>
+          <input type="email" id="authEmail" />
+        </label>
+        <label class="field">
+          <span id="authPasswordLabel">Mật khẩu</span>
+          <input type="password" id="authPassword" minlength="8" required />
+        </label>
+        <button type="submit" class="btn btn-primary" id="authSubmitBtn">Đăng nhập</button>
+        <p class="form-feedback" id="authFeedback"></p>
+      </form>
+    </div>
+  </div>
+
+  <main class="container">
+    <section class="card auth-gate" id="authGate">
+      <span class="eyebrow">Chế độ xem trước</span>
+      <h2>Đăng nhập để dùng các chức năng</h2>
+      <p class="subtitle">Bạn vẫn có thể xem giao diện. Đăng nhập hoặc tạo tài khoản khi muốn upload và xử lý video.</p>
+      <button type="button" class="btn btn-primary" id="authGateLoginBtn">Đăng nhập / Đăng ký</button>
+    </section>
+
+    <div id="appContent">
+    <section class="stats-grid" id="statsGrid">
+      <div class="stat-card">
+        <span class="stat-label">Tổng Video</span>
+        <strong class="stat-value" id="statVideosTotal">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Video Đã Xử Lý</span>
+        <strong class="stat-value accent-green" id="statVideosProcessed">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Job Đang Chạy / Chờ</span>
+        <strong class="stat-value accent-blue" id="statJobsActive">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Job Hoàn Thành</span>
+        <strong class="stat-value accent-purple" id="statJobsCompleted">0</strong>
+      </div>
+    </section>
+
+    <div class="workspace-grid">
+      <section class="card">
+        <div class="card-header">
+          <h2>1. Đăng ký / Upload Video</h2>
+          <div class="tab-group">
+            <button type="button" class="tab-btn active" data-mode="upload">Upload File</button>
+            <button type="button" class="tab-btn" data-mode="url">Đăng ký URL</button>
+          </div>
+        </div>
+
+        <form id="videoForm" class="form-stack">
+          <label class="field">
+            <span>Tiêu đề video</span>
+            <input type="text" id="videoTitle" placeholder="Ví dụ: Demo giới thiệu hệ thống" required />
+          </label>
+
+          <div id="uploadFields">
+            <label class="field">
+              <span>Chọn file video (MP4, MOV, WebM...)</span>
+              <input type="file" id="videoFile" accept="video/*,.mp4,.mov,.webm,.mkv" />
+            </label>
+          </div>
+
+          <div id="urlFields" class="hidden">
+            <label class="field">
+              <span>Đường dẫn video (Source URL)</span>
+              <input type="url" id="videoUrl" placeholder="https://example.com/sample-video.mp4" />
+            </label>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="submitVideoBtn">Gửi lên Media API</button>
+            <button type="button" class="btn btn-ghost" id="sampleVideoBtn">Tạo video mẫu nhanh</button>
+          </div>
+          <p class="form-feedback" id="formFeedback"></p>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>2. Theo dõi Job (Live Polling)</h2>
+          <button type="button" class="btn btn-ghost btn-sm" id="refreshJobsBtn">Làm mới</button>
+        </div>
+        <div id="jobsList" class="jobs-list">
+          <p class="empty-state">Chưa có job nào. Hãy đăng ký video và tạo job xử lý.</p>
+        </div>
+      </section>
+    </div>
+
+    <section class="card videos-section">
+      <div class="card-header">
+        <h2>3. Danh sách Video &amp; Kết quả xử lý</h2>
+        <div class="tab-group" id="videoFilterTabs">
+          <button type="button" class="tab-btn active" data-filter="all">Tất cả</button>
+          <button type="button" class="tab-btn" data-filter="processed">Đã xử lý</button>
+          <button type="button" class="tab-btn" data-filter="active">Đang xử lý</button>
+        </div>
+      </div>
+
+      <div id="videosList" class="videos-grid">
+        <p class="empty-state">Chưa có video nào trong hệ thống.</p>
+      </div>
+    </section>
+    </div>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
